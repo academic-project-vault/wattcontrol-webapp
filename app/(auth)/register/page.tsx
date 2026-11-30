@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import AuthForm from "@/components/AuthForm";
 
 export const metadata: Metadata = {
-  title: "Create Your Account - WattRoom",
-  description: "Daftar akun baru WattRoom untuk mulai langkah hemat energi hari ini.",
+  title: "Buat Akun - WattRoom",
+  description: "Daftar akun WattRoom dengan email dan kode OTP.",
 };
 
 export default function Register() {

@@ -43,8 +43,8 @@ WattControl menyelesaikan masalah tersebut tanpa biaya pemasangan *smart meter* 
 
 ## Tech Stack & Infrastruktur
 * **Frontend:** React, Tailwind CSS
-* **Backend:** Node.js (REST API)
-* **Database:** MySQL / MariaDB
+* **Backend:** Next.js App Router & Gmail SMTP untuk pengiriman OTP
+* **Penyimpanan Data:** Local Storage pada browser
 * **Deployment & Hosting:** Vercel / Render
 * **Design & Prototyping:** Figma
 
@@ -66,19 +66,15 @@ git clone https://github.com
 cd wattcontrol-webapp
 ```
 
-### 2. Konfigurasi Environment Variable
-Salin file contoh konfigurasi dan sesuaikan dengan kredensial database lokal Anda:
-```bash
-cp .env.example .env
-```
+### 2. Konfigurasi Gmail
+Salin `.env.example` menjadi `.env.local`, lalu isi `GMAIL_USER` dan `GMAIL_APP_PASSWORD` dengan alamat Gmail pengirim dan App Password Gmail (bukan password akun). Jangan bagikan atau commit App Password tersebut.
+
+Data dashboard disimpan di Local Storage browser, sehingga akun yang masuk dari browser yang sama memakai data dashboard yang sama.
 
 ### 3. Instalasi Dependensi & Jalankan Aplikasi
-*(Sesuaikan perintah di bawah ini dengan struktur folder `frontend` dan `backend` pada repositori)*
 ```bash
-# Masuk ke direktori backend / frontend dan install paket
 npm install
 
-# Jalankan server development
 npm run dev
 ```
 

@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   Bell,
   BedSingle,
@@ -29,8 +30,40 @@ const navItems = [
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { searchQuery, setSearchQuery, unpaidCount, settings } = useEnergy();
+  const router = useRouter();
+  const { searchQuery, setSearchQuery, unpaidCount, settings, isLoaded, dataError } = useEnergy();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [currentUser, setCurrentUser] = useState({
+    name: "Pengelola",
+    email: "",
+  });
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const savedUser = window.localStorage.getItem("wattcontrol_user");
+    if (!savedUser) return;
+
+    try {
+      const user = JSON.parse(savedUser) as { name?: unknown; email?: unknown };
+      setCurrentUser({
+        name: typeof user.name === "string" && user.name ? user.name : "Pengelola",
+        email: typeof user.email === "string" ? user.email : "",
+      });
+    } catch {
+      setLogoutError("Gagal memuat profil akun lokal.");
+    }
+  }, []);
+
+  const logout = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    setLogoutError(null);
+    try {
+      window.localStorage.removeItem("wattcontrol_user");
+      router.replace("/login");
+    } catch {
+      setLogoutError("Gagal menghapus sesi lokal. Coba muat ulang halaman.");
+    }
+  };
 
   const isNavActive = (href: string) => {
     if (href === "/dashboard" && (pathname === "/dashboard" || pathname === "/")) return true;
@@ -139,6 +172,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
           <Link
             href="/login"
+            onClick={logout}
             className="mt-3 flex items-center justify-center gap-2 w-full py-2 px-3 text-xs font-semibold text-gray-300 hover:text-white bg-white/5 hover:bg-white/10 rounded-lg transition"
           >
             <LogOut size={14} />
@@ -194,17 +228,23 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-3">
               <div className="flex flex-col text-right">
                 <span className="text-sm font-bold text-[#353A3E] leading-tight">
-                  Ibu Kos (Admin)
+                  {currentUser.name}
                 </span>
                 <span className="text-[11px] text-gray-600 font-medium leading-tight mt-0.5">
-                  Pengelola Rumah Kos
+                  {currentUser.email || "Pengelola WattRoom"}
                 </span>
               </div>
               <div className="w-10 h-10 rounded-full bg-[#353A3E] text-white font-bold text-sm flex items-center justify-center shadow flex-shrink-0">
-                IK
+                {currentUser.name
+                  .split(" ")
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0]?.toUpperCase())
+                  .join("") || "PW"}
               </div>
               <Link
                 href="/login"
+                onClick={logout}
                 className="p-2 text-gray-600 hover:text-red-600 hover:bg-black/5 rounded-xl transition"
                 title="Keluar / Logout"
               >
@@ -216,7 +256,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
         {/* Page Container */}
         <main className="content-container">
-          {children}
+          {(logoutError || dataError) && (
+            <div className="data-error" role="alert">
+              {logoutError || dataError}
+            </div>
+          )}
+          {isLoaded ? children : <p className="data-loading">Memuat data akun...</p>}
         </main>
       </div>
     </div>
