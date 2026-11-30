@@ -23,6 +23,7 @@ interface EnergyContextType {
   setSearchQuery: (query: string) => void;
   unpaidCount: number;
   isLoaded: boolean;
+  dataError: string | null;
   updateSettings: (newSettings: Settings) => void;
   resetSimulation: () => void;
   addRoom: (room: Omit<Room, "id">) => void;
@@ -33,130 +34,91 @@ interface EnergyContextType {
   toggleBillPaid: (billId: string) => void;
 }
 
-const STORAGE_KEYS = {
-  SETTINGS: "wattroom_settings_v1",
-  ROOMS: "wattroom_rooms_v1",
-  BILLS: "wattroom_bills_v1",
-};
-
 const EnergyContext = createContext<EnergyContextType | undefined>(undefined);
+const STORAGE_KEYS = {
+  settings: "wattroom_settings_v1",
+  rooms: "wattroom_rooms_v1",
+  bills: "wattroom_bills_v1",
+};
 
 export function EnergyProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
-  const [rooms, setRoomsState] = useState<Room[]>(DEFAULT_ROOMS);
-  const [bills, setBillsState] = useState<Bill[]>(DEFAULT_BILLS);
-  const [searchQuery, setSearchQuery] = useState<string>("");
-  const [isLoaded, setIsLoaded] = useState<boolean>(false);
+  const [rooms, setRoomsState] = useState<Room[]>([]);
+  const [bills, setBillsState] = useState<Bill[]>([]);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [dataError, setDataError] = useState<string | null>(null);
 
-  // Load from localStorage on mount
   useEffect(() => {
     try {
-      const savedSettings = localStorage.getItem(STORAGE_KEYS.SETTINGS);
-      if (savedSettings) {
-        setSettingsState(JSON.parse(savedSettings));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(DEFAULT_SETTINGS));
-      }
+      const savedSettings = window.localStorage.getItem(STORAGE_KEYS.settings);
+      const savedRooms = window.localStorage.getItem(STORAGE_KEYS.rooms);
+      const savedBills = window.localStorage.getItem(STORAGE_KEYS.bills);
 
-      const savedRooms = localStorage.getItem(STORAGE_KEYS.ROOMS);
-      if (savedRooms) {
-        setRoomsState(JSON.parse(savedRooms));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.ROOMS, JSON.stringify(DEFAULT_ROOMS));
-      }
-
-      const savedBills = localStorage.getItem(STORAGE_KEYS.BILLS);
-      if (savedBills) {
-        setBillsState(JSON.parse(savedBills));
-      } else {
-        localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(DEFAULT_BILLS));
-      }
-    } catch (e) {
-      console.error("Failed to load WattRoom data from localStorage:", e);
-    } finally {
+      setSettingsState(savedSettings ? JSON.parse(savedSettings) as Settings : DEFAULT_SETTINGS);
+      setRoomsState(savedRooms ? JSON.parse(savedRooms) as Room[] : DEFAULT_ROOMS);
+      setBillsState(savedBills ? JSON.parse(savedBills) as Bill[] : DEFAULT_BILLS);
       setIsLoaded(true);
+    } catch (error) {
+      setDataError(error instanceof Error ? `Gagal membaca data lokal: ${error.message}` : "Gagal membaca data lokal.");
     }
   }, []);
 
-  // Save updates to localStorage
+  const persistData = (nextSettings: Settings, nextRooms: Room[], nextBills: Bill[]) => {
+    if (!isLoaded) return;
+
+    try {
+      window.localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(nextSettings));
+      window.localStorage.setItem(STORAGE_KEYS.rooms, JSON.stringify(nextRooms));
+      window.localStorage.setItem(STORAGE_KEYS.bills, JSON.stringify(nextBills));
+      setDataError(null);
+    } catch (error) {
+      setDataError(error instanceof Error ? `Gagal menyimpan perubahan: ${error.message}` : "Gagal menyimpan perubahan.");
+    }
+  };
+
   const updateSettings = (newSettings: Settings) => {
     setSettingsState(newSettings);
-    try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(newSettings));
-    } catch (e) {
-      console.error(e);
-    }
+    persistData(newSettings, rooms, bills);
   };
 
   const updateRooms = (newRooms: Room[]) => {
     setRoomsState(newRooms);
-    try {
-      localStorage.setItem(STORAGE_KEYS.ROOMS, JSON.stringify(newRooms));
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const updateBills = (newBills: Bill[]) => {
-    setBillsState(newBills);
-    try {
-      localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(newBills));
-    } catch (e) {
-      console.error(e);
-    }
+    persistData(settings, newRooms, bills);
   };
 
   const resetSimulation = () => {
     setSettingsState(DEFAULT_SETTINGS);
     setRoomsState(DEFAULT_ROOMS);
     setBillsState(DEFAULT_BILLS);
-    try {
-      localStorage.setItem(STORAGE_KEYS.SETTINGS, JSON.stringify(DEFAULT_SETTINGS));
-      localStorage.setItem(STORAGE_KEYS.ROOMS, JSON.stringify(DEFAULT_ROOMS));
-      localStorage.setItem(STORAGE_KEYS.BILLS, JSON.stringify(DEFAULT_BILLS));
-    } catch (e) {
-      console.error(e);
-    }
+    persistData(DEFAULT_SETTINGS, DEFAULT_ROOMS, DEFAULT_BILLS);
   };
 
   const addRoom = (roomData: Omit<Room, "id">) => {
     const nextNum = rooms.length + 1;
-    const newId = `rm-${String(nextNum).padStart(2, "0")}-${Date.now().toString().slice(-4)}`;
     const newRoom: Room = {
       ...roomData,
-      id: newId,
+      id: `rm-${String(nextNum).padStart(2, "0")}-${Date.now().toString().slice(-4)}`,
     };
-    const updated = [...rooms, newRoom];
-    updateRooms(updated);
+    updateRooms([...rooms, newRoom]);
   };
 
   const updateRoom = (id: string, roomData: Partial<Room>) => {
-    const updated = rooms.map((r) => (r.id === id ? { ...r, ...roomData } : r));
-    updateRooms(updated);
+    updateRooms(rooms.map((room) => room.id === id ? { ...room, ...roomData } : room));
   };
 
   const deleteRoom = (id: string) => {
-    const updated = rooms.filter((r) => r.id !== id);
-    updateRooms(updated);
+    updateRooms(rooms.filter((room) => room.id !== id));
   };
 
   const saveBatchReadings = (readings: { id: string; currentMeter: number }[]) => {
     const period = getCurrentPeriodName();
-    const readingMap = new Map(readings.map((r) => [r.id, r.currentMeter]));
-
-    const updatedRooms = rooms.map((room) => {
-      if (readingMap.has(room.id)) {
-        return {
-          ...room,
-          currentMeter: readingMap.get(room.id)!,
-        };
-      }
-      return room;
-    });
-
-    updateRooms(updatedRooms);
-
-    // Synchronize over-limit rooms with bills
+    const readingMap = new Map(readings.map((reading) => [reading.id, reading.currentMeter]));
+    const updatedRooms = rooms.map((room) => (
+      readingMap.has(room.id)
+        ? { ...room, currentMeter: readingMap.get(room.id)! }
+        : room
+    ));
     let updatedBills = [...bills];
 
     updatedRooms.forEach((room) => {
@@ -165,46 +127,45 @@ export function EnergyProvider({ children }: { children: React.ReactNode }) {
       const used = calculateUsage(room.currentMeter, room.previousMeter);
       const status = determineStatus(used, settings.defaultQuota);
 
-      if (status === "OVER LIMIT") {
-        const excess = calculateExcess(used, settings.defaultQuota);
-        const fine = calculateFine(excess, settings.tariffPerKwh);
+      if (status !== "OVER LIMIT") return;
 
-        // Check if an existing bill for this room & period already exists
-        const existingIndex = updatedBills.findIndex(
-          (b) => b.roomId === room.id && b.period === period
-        );
+      const excess = calculateExcess(used, settings.defaultQuota);
+      const fine = calculateFine(excess, settings.tariffPerKwh);
+      const existingIndex = updatedBills.findIndex(
+        (bill) => bill.roomId === room.id && bill.period === period,
+      );
 
-        if (existingIndex >= 0) {
-          // Update bill details while keeping payment status if already paid, or keep updated
-          updatedBills[existingIndex] = {
-            ...updatedBills[existingIndex],
-            usedKwh: used,
-            excessKwh: excess,
-            totalFine: fine,
-            tenantName: room.tenantName,
-            whatsapp: room.whatsapp,
-          };
-        } else {
-          // Create new unpaid bill
-          const newBill: Bill = {
-            id: `bill-${Date.now()}-${room.id}`,
-            period,
-            roomId: room.id,
-            roomNumber: room.roomNumber,
-            tenantName: room.tenantName,
-            whatsapp: room.whatsapp,
-            usedKwh: used,
-            excessKwh: excess,
-            totalFine: fine,
-            paid: false,
-            createdAt: new Date().toISOString(),
-          };
-          updatedBills = [newBill, ...updatedBills];
-        }
+      if (existingIndex >= 0) {
+        updatedBills[existingIndex] = {
+          ...updatedBills[existingIndex],
+          usedKwh: used,
+          excessKwh: excess,
+          totalFine: fine,
+          tenantName: room.tenantName,
+          whatsapp: room.whatsapp,
+        };
+        return;
       }
+
+      const newBill: Bill = {
+        id: `bill-${Date.now()}-${room.id}`,
+        period,
+        roomId: room.id,
+        roomNumber: room.roomNumber,
+        tenantName: room.tenantName,
+        whatsapp: room.whatsapp,
+        usedKwh: used,
+        excessKwh: excess,
+        totalFine: fine,
+        paid: false,
+        createdAt: new Date().toISOString(),
+      };
+      updatedBills = [newBill, ...updatedBills];
     });
 
-    updateBills(updatedBills);
+    setRoomsState(updatedRooms);
+    setBillsState(updatedBills);
+    persistData(settings, updatedRooms, updatedBills);
   };
 
   const saveSingleReading = (id: string, currentMeter: number) => {
@@ -212,11 +173,14 @@ export function EnergyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleBillPaid = (billId: string) => {
-    const updated = bills.map((b) => (b.id === billId ? { ...b, paid: !b.paid } : b));
-    updateBills(updated);
+    const updatedBills = bills.map((bill) => (
+      bill.id === billId ? { ...bill, paid: !bill.paid } : bill
+    ));
+    setBillsState(updatedBills);
+    persistData(settings, rooms, updatedBills);
   };
 
-  const unpaidCount = bills.filter((b) => !b.paid).length;
+  const unpaidCount = bills.filter((bill) => !bill.paid).length;
 
   return (
     <EnergyContext.Provider
@@ -228,6 +192,7 @@ export function EnergyProvider({ children }: { children: React.ReactNode }) {
         setSearchQuery,
         unpaidCount,
         isLoaded,
+        dataError,
         updateSettings,
         resetSimulation,
         addRoom,
@@ -250,4 +215,3 @@ export function useEnergy() {
   }
   return context;
 }
-
