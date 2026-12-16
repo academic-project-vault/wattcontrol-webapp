@@ -15,7 +15,7 @@ import WaModal from "@/components/WaModal";
 import { Bill, formatKwh, formatRupiah, generateWaText } from "@/lib/energyService";
 
 export default function BillingPage() {
-  const { bills, toggleBillPaid, settings } = useEnergy();
+  const { bills, toggleBillPaid, markBillWaSent, settings } = useEnergy();
   const [activeTab, setActiveTab] = useState<"all" | "unpaid" | "paid">("all");
   const [selectedBillForWa, setSelectedBillForWa] = useState<Bill | null>(null);
 
@@ -266,6 +266,7 @@ export default function BillingPage() {
             excessKwh: selectedBillForWa.excessKwh,
             fineRupiah: selectedBillForWa.totalFine,
           })}
+          onSendWa={() => markBillWaSent(selectedBillForWa.id)}
         />
       )}
     </div>

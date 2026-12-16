@@ -28,6 +28,8 @@ export interface Bill {
   excessKwh: number;
   totalFine: number;
   paid: boolean;
+  isWaSent?: boolean;
+  waSentAt?: string | null;
   createdAt: string;
 }
 

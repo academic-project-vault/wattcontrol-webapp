@@ -1,18 +1,11 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
   Bill,
-  DEFAULT_BILLS,
-  DEFAULT_ROOMS,
   DEFAULT_SETTINGS,
   Room,
   Settings,
-  calculateExcess,
-  calculateFine,
-  calculateUsage,
-  determineStatus,
-  getCurrentPeriodName,
 } from "@/lib/energyService";
 
 interface EnergyContextType {
@@ -24,6 +17,8 @@ interface EnergyContextType {
   unpaidCount: number;
   isLoaded: boolean;
   dataError: string | null;
+  refreshEnergy: () => Promise<void>;
+  clearEnergyState: () => void;
   updateSettings: (newSettings: Settings) => void;
   resetSimulation: () => void;
   addRoom: (room: Omit<Room, "id">) => void;
@@ -32,140 +27,128 @@ interface EnergyContextType {
   saveBatchReadings: (readings: { id: string; currentMeter: number }[]) => void;
   saveSingleReading: (id: string, currentMeter: number) => void;
   toggleBillPaid: (billId: string) => void;
+  markBillWaSent: (billId: string) => void;
 }
 
 const EnergyContext = createContext<EnergyContextType | undefined>(undefined);
-const STORAGE_KEYS = {
-  settings: "wattroom_settings_v1",
-  rooms: "wattroom_rooms_v1",
-  bills: "wattroom_bills_v1",
-};
 
 export function EnergyProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [rooms, setRoomsState] = useState<Room[]>([]);
   const [bills, setBillsState] = useState<Bill[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [isLoaded, setIsLoaded] = useState<boolean>(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
-  useEffect(() => {
-    try {
-      const savedSettings = window.localStorage.getItem(STORAGE_KEYS.settings);
-      const savedRooms = window.localStorage.getItem(STORAGE_KEYS.rooms);
-      const savedBills = window.localStorage.getItem(STORAGE_KEYS.bills);
-
-      setSettingsState(savedSettings ? JSON.parse(savedSettings) as Settings : DEFAULT_SETTINGS);
-      setRoomsState(savedRooms ? JSON.parse(savedRooms) as Room[] : DEFAULT_ROOMS);
-      setBillsState(savedBills ? JSON.parse(savedBills) as Bill[] : DEFAULT_BILLS);
-      setIsLoaded(true);
-    } catch (error) {
-      setDataError(error instanceof Error ? `Gagal membaca data lokal: ${error.message}` : "Gagal membaca data lokal.");
-    }
+  const clearEnergyState = useCallback(() => {
+    setSettingsState(DEFAULT_SETTINGS);
+    setRoomsState([]);
+    setBillsState([]);
+    setSearchQuery("");
+    setDataError(null);
   }, []);
 
-  const persistData = (nextSettings: Settings, nextRooms: Room[], nextBills: Bill[]) => {
-    if (!isLoaded) return;
-
+  const refreshEnergy = useCallback(async () => {
     try {
-      window.localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(nextSettings));
-      window.localStorage.setItem(STORAGE_KEYS.rooms, JSON.stringify(nextRooms));
-      window.localStorage.setItem(STORAGE_KEYS.bills, JSON.stringify(nextBills));
+      const res = await fetch("/api/energy", { cache: "no-store" });
+      if (res.status === 401) {
+        clearEnergyState();
+        setDataError("Sesi login tidak ditemukan atau telah berakhir. Silakan login kembali.");
+        return;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data.settings) setSettingsState(data.settings);
+      setRoomsState(Array.isArray(data.rooms) ? data.rooms : []);
+      setBillsState(Array.isArray(data.bills) ? data.bills : []);
       setDataError(null);
-    } catch (error) {
-      setDataError(error instanceof Error ? `Gagal menyimpan perubahan: ${error.message}` : "Gagal menyimpan perubahan.");
+    } catch (e) {
+      console.error("Failed to load WattRoom data from API:", e);
+      setDataError("Gagal memuat data dari database.");
+    } finally {
+      setIsLoaded(true);
     }
-  };
+  }, [clearEnergyState]);
+
+  useEffect(() => {
+    void refreshEnergy();
+  }, [refreshEnergy]);
 
   const updateSettings = (newSettings: Settings) => {
     setSettingsState(newSettings);
-    persistData(newSettings, rooms, bills);
-  };
-
-  const updateRooms = (newRooms: Room[]) => {
-    setRoomsState(newRooms);
-    persistData(settings, newRooms, bills);
+    fetch("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(newSettings),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.settings) setSettingsState(data.settings);
+      })
+      .catch((e) => console.error("Failed to update settings:", e));
   };
 
   const resetSimulation = () => {
-    setSettingsState(DEFAULT_SETTINGS);
-    setRoomsState(DEFAULT_ROOMS);
-    setBillsState(DEFAULT_BILLS);
-    persistData(DEFAULT_SETTINGS, DEFAULT_ROOMS, DEFAULT_BILLS);
+    fetch("/api/settings/reset", { method: "POST" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.settings) setSettingsState(data.settings);
+        if (Array.isArray(data?.rooms)) setRoomsState(data.rooms);
+        if (Array.isArray(data?.bills)) setBillsState(data.bills);
+      })
+      .catch((e) => console.error("Failed to reset simulation:", e));
   };
 
   const addRoom = (roomData: Omit<Room, "id">) => {
-    const nextNum = rooms.length + 1;
-    const newRoom: Room = {
-      ...roomData,
-      id: `rm-${String(nextNum).padStart(2, "0")}-${Date.now().toString().slice(-4)}`,
-    };
-    updateRooms([...rooms, newRoom]);
+    fetch("/api/rooms", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(roomData),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.rooms)) setRoomsState(data.rooms);
+      })
+      .catch((e) => console.error("Failed to add room:", e));
   };
 
   const updateRoom = (id: string, roomData: Partial<Room>) => {
-    updateRooms(rooms.map((room) => room.id === id ? { ...room, ...roomData } : room));
+    setRoomsState((prev) => prev.map((r) => (r.id === id ? { ...r, ...roomData } : r)));
+    fetch(`/api/rooms/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(roomData),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.rooms)) setRoomsState(data.rooms);
+      })
+      .catch((e) => console.error("Failed to update room:", e));
   };
 
   const deleteRoom = (id: string) => {
-    updateRooms(rooms.filter((room) => room.id !== id));
+    setRoomsState((prev) => prev.filter((r) => r.id !== id));
+    fetch(`/api/rooms/${encodeURIComponent(id)}`, { method: "DELETE" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.rooms)) setRoomsState(data.rooms);
+        if (Array.isArray(data?.bills)) setBillsState(data.bills);
+      })
+      .catch((e) => console.error("Failed to delete room:", e));
   };
 
   const saveBatchReadings = (readings: { id: string; currentMeter: number }[]) => {
-    const period = getCurrentPeriodName();
-    const readingMap = new Map(readings.map((reading) => [reading.id, reading.currentMeter]));
-    const updatedRooms = rooms.map((room) => (
-      readingMap.has(room.id)
-        ? { ...room, currentMeter: readingMap.get(room.id)! }
-        : room
-    ));
-    let updatedBills = [...bills];
-
-    updatedRooms.forEach((room) => {
-      if (room.status !== "Terisi") return;
-
-      const used = calculateUsage(room.currentMeter, room.previousMeter);
-      const status = determineStatus(used, settings.defaultQuota);
-
-      if (status !== "OVER LIMIT") return;
-
-      const excess = calculateExcess(used, settings.defaultQuota);
-      const fine = calculateFine(excess, settings.tariffPerKwh);
-      const existingIndex = updatedBills.findIndex(
-        (bill) => bill.roomId === room.id && bill.period === period,
-      );
-
-      if (existingIndex >= 0) {
-        updatedBills[existingIndex] = {
-          ...updatedBills[existingIndex],
-          usedKwh: used,
-          excessKwh: excess,
-          totalFine: fine,
-          tenantName: room.tenantName,
-          whatsapp: room.whatsapp,
-        };
-        return;
-      }
-
-      const newBill: Bill = {
-        id: `bill-${Date.now()}-${room.id}`,
-        period,
-        roomId: room.id,
-        roomNumber: room.roomNumber,
-        tenantName: room.tenantName,
-        whatsapp: room.whatsapp,
-        usedKwh: used,
-        excessKwh: excess,
-        totalFine: fine,
-        paid: false,
-        createdAt: new Date().toISOString(),
-      };
-      updatedBills = [newBill, ...updatedBills];
-    });
-
-    setRoomsState(updatedRooms);
-    setBillsState(updatedBills);
-    persistData(settings, updatedRooms, updatedBills);
+    fetch("/api/meter-readings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ readings }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.rooms)) setRoomsState(data.rooms);
+        if (Array.isArray(data?.bills)) setBillsState(data.bills);
+      })
+      .catch((e) => console.error("Failed to save meter readings:", e));
   };
 
   const saveSingleReading = (id: string, currentMeter: number) => {
@@ -173,14 +156,41 @@ export function EnergyProvider({ children }: { children: React.ReactNode }) {
   };
 
   const toggleBillPaid = (billId: string) => {
-    const updatedBills = bills.map((bill) => (
-      bill.id === billId ? { ...bill, paid: !bill.paid } : bill
-    ));
-    setBillsState(updatedBills);
-    persistData(settings, rooms, updatedBills);
+    const target = bills.find((b) => b.id === billId);
+    if (!target) return;
+    const nextPaid = !target.paid;
+    setBillsState((prev) =>
+      prev.map((b) => (b.id === billId ? { ...b, paid: nextPaid } : b))
+    );
+    fetch(`/api/bills/${encodeURIComponent(billId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paid: nextPaid }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.bills)) setBillsState(data.bills);
+      })
+      .catch((e) => console.error("Failed to toggle bill paid:", e));
   };
 
-  const unpaidCount = bills.filter((bill) => !bill.paid).length;
+  const markBillWaSent = (billId: string) => {
+    setBillsState((prev) =>
+      prev.map((b) => (b.id === billId ? { ...b, isWaSent: true } : b))
+    );
+    fetch(`/api/bills/${encodeURIComponent(billId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isWaSent: true }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.bills)) setBillsState(data.bills);
+      })
+      .catch((e) => console.error("Failed to mark WA sent:", e));
+  };
+
+  const unpaidCount = bills.filter((b) => !b.paid).length;
 
   return (
     <EnergyContext.Provider
@@ -193,6 +203,8 @@ export function EnergyProvider({ children }: { children: React.ReactNode }) {
         unpaidCount,
         isLoaded,
         dataError,
+        refreshEnergy,
+        clearEnergyState,
         updateSettings,
         resetSimulation,
         addRoom,
@@ -201,6 +213,7 @@ export function EnergyProvider({ children }: { children: React.ReactNode }) {
         saveBatchReadings,
         saveSingleReading,
         toggleBillPaid,
+        markBillWaSent,
       }}
     >
       {children}

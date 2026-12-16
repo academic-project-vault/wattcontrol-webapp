@@ -84,16 +84,24 @@ export default function AuthForm({ mode }: { mode: "login" | "register" }) {
       const response = await fetch("/api/auth/otp/verify", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim().toLowerCase(), code: token }),
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          code: token,
+          fullName: login ? undefined : fullName.trim(),
+        }),
       });
-      const result = await response.json() as { error?: string };
+      const result = await response.json() as {
+        error?: string;
+        user?: { id?: number; name?: string; email?: string; role?: string };
+      };
       if (!response.ok) throw new Error(result.error || "Kode OTP tidak valid.");
 
-      const name = login ? email.split("@")[0] : fullName.trim();
+      const name = result.user?.name || (login ? email.split("@")[0] : fullName.trim());
       window.localStorage.setItem("wattcontrol_user", JSON.stringify({
+        id: result.user?.id,
         name: name || "Pengelola",
-        email: email.trim().toLowerCase(),
-        role: "Pengelola",
+        email: result.user?.email || email.trim().toLowerCase(),
+        role: result.user?.role || "Pengelola",
         isLoggedIn: true,
       }));
       setSuccess("Verifikasi berhasil. Mengalihkan...");

@@ -11,6 +11,7 @@ interface WaModalProps {
   roomNumber: string;
   whatsapp: string;
   notaText: string;
+  onSendWa?: () => void;
 }
 
 export default function WaModal({
@@ -20,6 +21,7 @@ export default function WaModal({
   roomNumber,
   whatsapp,
   notaText,
+  onSendWa,
 }: WaModalProps) {
   const [copied, setCopied] = useState(false);
 
@@ -33,6 +35,7 @@ export default function WaModal({
 
   const handleOpenWhatsApp = () => {
     handleCopy();
+    onSendWa?.();
     const url = generateWaUrl(whatsapp, notaText);
     window.open(url, "_blank");
   };
