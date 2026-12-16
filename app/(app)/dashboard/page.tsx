@@ -169,19 +169,34 @@ export default function DashboardPage() {
 
         {filteredRooms.length === 0 ? (
           <div className="bg-[#BFBFBF]/40 border-2 border-dashed border-[#A6A6A6] rounded-xl p-8 text-center">
-            <p className="text-[#353A3E] font-bold text-base">Tidak ada kamar ditemukan</p>
+            <p className="text-[#353A3E] font-bold text-base">
+              {totalRooms === 0 ? "Belum ada data kamar di akun ini" : "Tidak ada kamar ditemukan"}
+            </p>
             <p className="text-xs text-gray-600 mt-1">
               {searchQuery
                 ? `Tidak ada kamar yang cocok dengan kata kunci "${searchQuery}".`
+                : totalRooms === 0
+                ? "Tambahkan kamar pertama Anda di menu Kelola Kamar untuk mulai memantau pemakaian listrik."
                 : "Belum ada kamar aktif berstatus Terisi."}
             </p>
+            {!searchQuery && totalRooms === 0 && (
+              <Link
+                href="/rooms"
+                className="inline-flex items-center gap-2 mt-4 px-4 py-2 bg-[#353A3E] hover:bg-black text-white text-xs font-bold rounded-lg shadow transition"
+              >
+                <Plus size={15} />
+                <span>Tambah Kamar di Kelola Kamar</span>
+              </Link>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredRooms.map((room) => {
               const used = calculateUsage(room.currentMeter, room.previousMeter);
               const status = determineStatus(used, settings.defaultQuota);
-              const percentage = Math.round((used / settings.defaultQuota) * 100);
+              const percentage = settings.defaultQuota > 0
+                ? Math.round((used / settings.defaultQuota) * 100)
+                : 0;
               const excess = calculateExcess(used, settings.defaultQuota);
               const fine = calculateFine(excess, settings.tariffPerKwh);
 

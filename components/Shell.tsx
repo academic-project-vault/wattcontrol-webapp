@@ -31,7 +31,7 @@ const navItems = [
 export default function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { searchQuery, setSearchQuery, unpaidCount, settings, isLoaded, dataError } = useEnergy();
+  const { searchQuery, setSearchQuery, unpaidCount, settings, isLoaded, dataError, clearEnergyState } = useEnergy();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState({
     name: "Pengelola",
@@ -54,10 +54,12 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  const logout = (event: React.MouseEvent<HTMLAnchorElement>) => {
+  const logout = async (event: React.MouseEvent<HTMLAnchorElement>) => {
     event.preventDefault();
     setLogoutError(null);
     try {
+      await fetch("/api/auth/logout", { method: "POST" });
+      clearEnergyState();
       window.localStorage.removeItem("wattcontrol_user");
       router.replace("/login");
     } catch {

@@ -76,6 +76,21 @@ export default function RoomsPage() {
           </div>
         </div>
 
+        {rooms.length === 0 ? (
+          <div className="p-8 text-center bg-white/40 rounded-xl border border-[#A6A6A6]">
+            <p className="font-bold text-[#353A3E] text-base">Belum ada kamar terdaftar</p>
+            <p className="text-xs text-gray-600 mt-1">
+              Akun Anda masih kosong. Klik tombol di bawah untuk menambahkan kamar pertama.
+            </p>
+            <button
+              onClick={handleOpenAdd}
+              className="inline-flex items-center gap-2 mt-4 px-4 py-2 bg-[#353A3E] hover:bg-black text-white text-xs font-bold rounded-lg shadow transition"
+            >
+              <Plus size={15} />
+              <span>Tambah Kamar Pertama</span>
+            </button>
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
@@ -181,6 +196,7 @@ export default function RoomsPage() {
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Room Modal (Add / Edit) */}
